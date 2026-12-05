@@ -1,79 +1,194 @@
-import { useObservatory } from "./useObservatory";
-import { SkyCanvas, ScanPanel } from "../features/scan";
-import { TuningPanel } from "../features/tuning";
-import { FilterPanel } from "../features/filtering";
-import { AnalysisPanel, Waterfall } from "../features/analysis";
-import { LogPanel } from "../features/log";
+import {
+  Activity,
+  ClipboardList,
+  Download,
+  Orbit,
+  RadioTower,
+  RotateCcw,
+  ScrollText,
+} from "lucide-react";
+import { useTracking } from "./useTracking";
+import { SCHEDULE } from "../scenario";
+import { OrbitMap } from "../components/OrbitMap";
+import { SchedulePanel } from "../components/SchedulePanel";
+import { ReceiverPanel } from "../components/ReceiverPanel";
+import { SpectrumPanel } from "../components/SpectrumPanel";
+import { FamilyPanel } from "../components/FamilyPanel";
+import { AuditPanel } from "../components/AuditPanel";
+import { LogPanel } from "../components/LogPanel";
+
 export function Workspace() {
-  const radio = useObservatory();
-  const selectedReceiver = radio.selected?.receiver;
-  const visible = radio.observations.filter(
-    (observation) =>
-      observation.receiver.center === selectedReceiver?.center &&
-      observation.receiver.span === selectedReceiver?.span,
-  );
+  const t = useTracking();
+  const verifiedCount = SCHEDULE.length - t.remainingCount;
+
   return (
-    <div className="radio-app">
-      <header>
-        <div>
-          <span className="eyebrow">DEEP FIELD / RADIO SEARCH</span>
+    <div className="tracking-app">
+      <header className="app-header">
+        <div className="brand">
+          <span className="eyebrow">
+            <RadioTower size={13} strokeWidth={2.2} /> ORBITAL DOPPLER TRACKING · 窄带信号甄别
+          </span>
           <h1>
-            深空来信 <span>射电信号搜寻游戏</span>
+            伴星轨道信号追踪
+            <span>随伴星运动弯曲漂移的窄带信号 · 轨道族与未来频段推演</span>
           </h1>
         </div>
-        <div className="radio-budget">
-          <strong data-testid="remaining">{radio.remaining} s</strong>
-          <span>剩余观测时段</span>
-          <span>得分 {radio.score}</span>
+        <div className="header-right">
+          <div className="header-chips" aria-live="polite">
+            <span className="chip chip-gold" data-testid="status-remaining">
+              <Orbit size={13} /> 剩余时段 <b className="mono">{t.remainingCount}</b>/{SCHEDULE.length}
+            </span>
+            <span className={`chip ${t.family.converged ? "chip-ok" : "chip-cyan"}`} data-testid="status-family">
+              <Activity size={13} /> {t.family.converged ? "轨道族已收敛" : `${t.family.groups.length} 类轨道未决`}
+            </span>
+            <span className="chip chip-muted">已拍 {verifiedCount} 窗</span>
+          </div>
+          <div className="header-actions">
+            <button type="button" className="primary" onClick={t.exportLog} data-testid="header-export">
+              <Download size={15} /> 导出核对日志
+            </button>
+            <button type="button" onClick={t.resetMission} data-testid="reset-mission">
+              <RotateCcw size={14} /> 重置任务
+            </button>
+          </div>
         </div>
       </header>
-      <main className="radio-layout">
-        <aside>
-          <ScanPanel
-            pointing={radio.pointing}
-            update={radio.setPointing}
-            observe={radio.observe}
-            remaining={radio.remaining}
+
+      <main className="tracking-layout">
+        <aside className="col-left">
+          <section className="panel brief-card">
+            <h2>
+              <ClipboardList size={15} /> 任务要点
+            </h2>
+            <ol className="brief-steps">
+              <li>
+                <b>核对已拍频谱</b>：每次观测的实际时刻、频率读数范围与接收器已知漂移误差均为不可变记录；W01–W03
+                的窄带峰在短窗内近似同一条斜线。
+              </li>
+              <li>
+                <b>审视轨道族与未来范围</b>：周期、偏心率、视向速度在有限范围内网格搜索；两条不同轨道可在短弧重合，W04
+                起预测分叉。
+              </li>
+              <li>
+                <b>选择未发生时段验证</b>：点击日程中的「验证」即实际占用该剩余时段；可用接收器面板调整频段与门槛。
+              </li>
+              <li>
+                <b>缺失也给约束</b>：无峰时按当次覆盖与门槛排除「理应可见」的轨道类，绝不自动填峰；事件分析与日志可逐次核对排除归因，未决解释与实际频段永久保留。
+              </li>
+            </ol>
+          </section>
+
+          <SchedulePanel
+            schedule={SCHEDULE}
+            observations={t.observations}
+            family={t.family}
+            focusSlotId={t.focusSlotId}
+            onFocusSlot={t.focusSlot}
+            onVerify={t.verifySlot}
+            remainingCount={t.remainingCount}
           />
-          <TuningPanel receiver={radio.receiver} update={radio.setReceiver} />
-          <FilterPanel filter={radio.filter} update={radio.setFilter} />
+
+          <ReceiverPanel
+            draft={t.draft}
+            updateDraft={t.updateDraft}
+            family={t.family}
+            focusSlotId={t.focusSlotId}
+          />
         </aside>
-        <div className="radio-center">
-          <section className="sky-panel">
-            <h2>
-              天区扫描 <span>点击星图选择指向</span>
-            </h2>
-            <SkyCanvas pointing={radio.pointing} update={radio.setPointing} />
+
+        <section className="col-center">
+          <section className="panel map-panel">
+            <div className="panel-head">
+              <h2>
+                轨道–频率总图 <span>已拍频段 · 实测峰 · 相容轨道族 · 未来频率范围</span>
+              </h2>
+            </div>
+            <OrbitMap
+              schedule={SCHEDULE}
+              observations={t.observations}
+              family={t.family}
+              focusSlotId={t.focusSlotId}
+              selectedObsId={t.selectedObs?.id ?? ""}
+              highlightClass={t.highlightClass}
+              onFocusSlot={t.focusSlot}
+              onSelectObservation={t.selectObservation}
+            />
           </section>
-          <section className="waterfall-panel">
-            <h2>
-              连续观测{" "}
-              <span>
-                {selectedReceiver
-                  ? `${(selectedReceiver.center - selectedReceiver.span / 2).toFixed(2)}–${(selectedReceiver.center + selectedReceiver.span / 2).toFixed(2)} MHz`
-                  : "频谱瀑布"}
-              </span>
-            </h2>
-            <Waterfall observations={visible} filter={radio.filter} />
-            <p>向下为观测先后；保留同带宽历史，指向变化可由日志核对。</p>
-          </section>
-          <AnalysisPanel
-            observation={radio.selected}
-            bins={radio.bins}
-            candidates={radio.candidates}
-            claim={radio.claim}
-            remaining={radio.remaining}
+
+          <SpectrumPanel
+            observations={t.observations}
+            selected={t.selectedObs}
+            family={t.family}
+            onSelect={t.selectObservation}
           />
-        </div>
-        <aside>
-          <LogPanel entries={radio.entries} review={radio.setSelected} />
-          <section>
-            <h2>观测任务</h2>
-            <p>先连续观测，再改变指向和过滤条件。天体脉冲随时间变化，地面载波会出现在多个天区。</p>
-            <p>本地合成信号。每次积分消耗 4 秒，判断复核消耗 8 秒。</p>
-          </section>
+        </section>
+
+        <aside className="col-right">
+          <div className="right-tabs" role="tablist" aria-label="分析与核对">
+            <button
+              type="button"
+              role="tab"
+              data-testid="tab-family"
+              aria-selected={t.tab === "family"}
+              className={t.tab === "family" ? "active" : ""}
+              onClick={() => t.setTab("family")}
+            >
+              <Orbit size={14} /> 轨道族
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="tab-audit"
+              aria-selected={t.tab === "audit"}
+              className={t.tab === "audit" ? "active" : ""}
+              onClick={() => t.setTab("audit")}
+            >
+              <ClipboardList size={14} /> 事件分析
+              <em className="tab-badge">{t.family.audits.length}</em>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="tab-log"
+              aria-selected={t.tab === "log"}
+              className={t.tab === "log" ? "active" : ""}
+              onClick={() => t.setTab("log")}
+            >
+              <ScrollText size={14} /> 日志
+              <em className="tab-badge">{t.entries.length}</em>
+            </button>
+          </div>
+          <div className="right-tab-body">
+            <div className={t.tab === "family" ? "tab-show" : "tab-hide"}>
+              <FamilyPanel
+                family={t.family}
+                highlightClass={t.highlightClass}
+                onHighlightClass={t.setHighlightClass}
+              />
+            </div>
+            <div className={t.tab === "audit" ? "tab-show" : "tab-hide"}>
+              <AuditPanel
+                family={t.family}
+                selectedObsId={t.selectedObs?.id ?? ""}
+                onSelect={t.selectObservation}
+              />
+            </div>
+            <div className={t.tab === "log" ? "tab-show" : "tab-hide"}>
+              <LogPanel
+                entries={t.entries}
+                onSelectObservation={t.selectObservation}
+                onExportLog={t.exportLog}
+                onExportJson={t.exportJson}
+              />
+            </div>
+          </div>
         </aside>
       </main>
+
+      <footer className="app-footer">
+        <span>本地确定性合成任务 · 同一重置结果可复现 · 数据不离开浏览器</span>
+        <span className="mono">f(t)=f₀[1−v_r(t)/c] · Keplerian RV · 128 bins/频谱 · 241,920 轨道网格</span>
+      </footer>
     </div>
   );
 }
